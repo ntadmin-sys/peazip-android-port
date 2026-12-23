@@ -109,6 +109,8 @@ fun PeaZipApp(vm: MainViewModel) {
     }
 
     val archive = vm.archiveView
+    // 目录浏览：系统返回键先逐级退目录，退到根目录才交给系统退出
+    BackHandler(enabled = archive == null && vm.canGoUp) { vm.goUp() }
     BackHandler(enabled = archive != null) {
         if (vm.archiveCanGoUp()) vm.archiveUp() else vm.closeArchive()
     }

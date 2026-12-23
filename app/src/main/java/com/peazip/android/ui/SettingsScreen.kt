@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings as AndroidSettings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -72,6 +73,8 @@ import java.io.File
 @Composable
 fun SettingsScreen(vm: MainViewModel) {
     val s = vm.settings.value
+    // 系统返回键回到文件浏览，而不是直接退出应用
+    BackHandler(enabled = true) { vm.closeSettings() }
 
     Scaffold(
         topBar = {
