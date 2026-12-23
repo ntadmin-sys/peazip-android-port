@@ -425,7 +425,7 @@ private fun StorageSection(vm: MainViewModel) {
         Text(
             "Android 11+ 的 Android/data、Android/obb 以及部分外置卡目录，" +
                 "即便有「所有文件访问」也读不到，需要在这里单独授权一次（整卡或整目录，授权后长期有效）。" +
-                "受保护目录目前支持浏览；解压请先用系统文件管理器复制到可访问的目录。",
+                "授权后删除、建目录会自动走这条通道。",
             fontSize = 10.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -441,7 +441,6 @@ private fun StorageSection(vm: MainViewModel) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { vm.openSaf(root) }
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -459,7 +458,6 @@ private fun StorageSection(vm: MainViewModel) {
                             maxLines = 1
                         )
                     }
-                    TextButton(onClick = { vm.openSaf(root) }) { Text("浏览", fontSize = 11.sp) }
                     TextButton(onClick = {
                         vm.removeSafGrant(root)
                         safRoots = vm.safRoots.toList()
