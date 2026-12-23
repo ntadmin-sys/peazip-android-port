@@ -157,6 +157,12 @@ APK 内应有三套 `lib/<abi>/lib7zs.so` 与 `lib/<abi>/libbrotlijni.so`
 正常现象：`.zst` 只能解压不能创建；RAR/RAR5 只能解压（unRAR 限制）；
 7-Zip 不支持 LZ4、Brotli 的归档容器——这两种格式由 App 侧编解码（先打 `.tar`）。
 
+### 6.2.1 点了 `.apk` 没反应
+1.6.0 之前 `.apk` 不在已知容器后缀表里，点击只会提示「没有内置查看器」。
+现在 `ArchiveFormats.known` 已包含 apk/apks/xapk/aab/jar/war/ear/ipa/vsix/docx/xlsx/pptx/odt/epub/kmz；
+仍有不认识的后缀时，点击文件会弹出「以压缩包方式打开？」确认框，走同一个 `7zz` 列表流程
+（7-Zip 对 ZIP 是按文件签名识别的，改后缀也能打开）。
+
 ### 6.3 `Dependent block stream is unsupported`
 写 LZ4 frame 时没有声明块独立。`core/ExtraCodec.kt` 里必须显式设置
 `FLG.Bits.BLOCK_INDEPENDENCE`。

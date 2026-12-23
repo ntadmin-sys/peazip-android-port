@@ -7,7 +7,7 @@ Android 静态可执行文件，随 APK 一起打包。图标与视觉素材取�
 > 本项目是社区独立完成的**非官方移植版**，与 PeaZip s.r.l.、7-Zip 上游无隶属关系。
 > 许可证为 LGPL-3.0，第三方声明见 [NOTICE](NOTICE)，编译方法见 [docs/BUILD.md](docs/BUILD.md)。
 
-- 当前版本：**1.5.0**（versionCode 6，minSdk 26 / targetSdk 35，arm64-v8a、armeabi-v7a、x86_64）
+- 当前版本：**1.6.0**（versionCode 7，minSdk 26 / targetSdk 35，arm64-v8a、armeabi-v7a、x86_64）
 - 引擎：7-Zip 26.01 `7zz`（静态 PIE，含 RAR/RAR5 解码器）+ google/brotli 1.1.0 JNI + lz4-java 1.8.0
 
 ## 功能
@@ -18,6 +18,7 @@ Android 静态可执行文件，随 APK 一起打包。图标与视觉素材取�
 | 解压 | 7z / ZIP / RAR / RAR5 / TAR / GZ / BZ2 / XZ / ZST / CAB / ISO / ARJ / LZH / CPIO / DEB / RPM / LZMA / Z / 分卷 `.001` …… |
 | LZ4 | 由 App 自身实现（lz4-java，frame 格式）；单文件 → `.lz4`，多选 → `.tar.lz4`；打开 `.tar.lz4` 自动解码后交给引擎 |
 | Brotli | 由 App 自身的 JNI 库实现（google/brotli 1.1.0）；单文件 → `.br`，多选 → `.tar.br`；`.tar.br` 同理可浏览/解压 |
+| APK 等 ZIP 容器 | `.apk` / `.apks` / `.xapk` / `.aab` / `.jar` / `.war` / `.ear` / `.ipa` / `.vsix` 以及 `.docx` `.xlsx` `.pptx` `.odt` `.epub` `.kmz` 均按 ZIP 容器浏览与解压（APK 本质就是 ZIP）；后缀被改过的容器可通过「以压缩包方式打开」强制解析 |
 | 归档浏览 | `7zz l -slt` 解析：条目列表、原始/压缩后大小、CRC、加密标记、压缩方法 |
 | 完整性测试 | `7zz t` |
 | 批量任务 | 实时进度（解析 `-bsp1` 百分比）、可滚动日志、可取消 |
@@ -36,6 +37,7 @@ Android 静态可执行文件，随 APK 一起打包。图标与视觉素材取�
 | rar / rar5 | ❌ | ✅ | 引擎含 unRAR 派生的解码器，**按 unRAR 限制不得用于实现 RAR 压缩** |
 | lz4 | ✅ | ✅ | 7-Zip 不支持，由 App 用 lz4-java 实现 |
 | br | ✅ | ✅ | 7-Zip 不支持，由 App 用 brotli JNI 实现 |
+| apk / jar / aab / docx 等 ZIP 容器 | — | ✅ | 按 zip 处理，可直接浏览 `classes.dex`、`resources.arsc`、`res/` 等 |
 | SFX 自解压包 | ❌ | — | 仅 Windows 版支持 |
 
 ## 安装
