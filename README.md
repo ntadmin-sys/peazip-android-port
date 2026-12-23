@@ -7,7 +7,7 @@ Android 静态可执行文件，随 APK 一起打包。图标与视觉素材取�
 > 本项目是社区独立完成的**非官方移植版**，与 PeaZip s.r.l.、7-Zip 上游无隶属关系。
 > 许可证为 LGPL-3.0，第三方声明见 [NOTICE](NOTICE)，编译方法见 [docs/BUILD.md](docs/BUILD.md)。
 
-- 当前版本：**1.6.0**（versionCode 7，minSdk 26 / targetSdk 35，arm64-v8a、armeabi-v7a、x86_64）
+- 当前版本：**1.7.0**（versionCode 8，minSdk 26 / targetSdk 35，arm64-v8a、armeabi-v7a、x86_64）
 - 引擎：7-Zip 26.01 `7zz`（静态 PIE，含 RAR/RAR5 解码器）+ google/brotli 1.1.0 JNI + lz4-java 1.8.0
 
 ## 功能
@@ -99,6 +99,9 @@ peazip-android-port/
   的 16 KB 页设备加载失败。
 - **LZ4 frame 的一个坑**：写 frame 必须显式声明 `FLG.Bits.BLOCK_INDEPENDENCE`，
   否则解码端报 `Dependent block stream is unsupported`。
+- **`-slt` 的块分隔**：`-slt` 的条目之间**只靠空行分隔**，而引擎把进度日志的空行丢掉了，
+  早期版本因此把所有条目合并成一条（列表里只看得到一个文件）。现在解析器用「重复出现
+  `Path =`」作为条目边界，不再依赖空行；捕获模式也会补回空行。
 - **`-slt` 的目录判定**：7-Zip 列出 RAR 条目时会写 `Folder = -`，
   不能以「存在 Folder 字段」判定目录，只能认 `Folder = +`。
 

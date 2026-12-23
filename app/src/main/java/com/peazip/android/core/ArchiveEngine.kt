@@ -110,7 +110,11 @@ class ArchiveEngine(private val context: Context) {
                 line = line.replace(PERCENT, "").trim()
                 if (line.isEmpty() || line.all { it == '-' || it == ' ' || it.isDigit() }) return
             }
-            if (line.isBlank()) return
+            if (line.isBlank()) {
+                // 捕获模式（-slt 之类）保留空行：条目之间靠空行分隔，丢了解析器就无法切块
+                if (capOutput > 0 && collected.length < capOutput) collected.append('\n')
+                return
+            }
             if (capOutput > 0 && collected.length < capOutput) {
                 collected.append(line).append('\n')
             }

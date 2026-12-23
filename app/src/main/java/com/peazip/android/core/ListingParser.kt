@@ -46,7 +46,11 @@ object ListingParser {
                 line.startsWith("----------") -> flush()
                 line.contains(" = ") -> {
                     val idx = line.indexOf(" = ")
-                    record[line.substring(0, idx).trim()] = line.substring(idx + 3)
+                    val key = line.substring(0, idx).trim()
+                    // `-slt` 的条目之间只靠空行分隔，而引擎侧会把空行丢掉（进度日志里没意义），
+                    // 所以这里用「重复出现 Path」作为新条目的边界，不再依赖空行。
+                    if (key == "Path" && record.containsKey("Path")) flush()
+                    record[key] = line.substring(idx + 3)
                 }
             }
         }
