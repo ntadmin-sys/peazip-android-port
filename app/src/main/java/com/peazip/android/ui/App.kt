@@ -1,7 +1,9 @@
 package com.peazip.android.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.peazip.android.R
 import com.peazip.android.core.ArchiveEntry
+import com.peazip.android.core.ArchiveNode
 import com.peazip.android.core.ArchiveFormat
 import com.peazip.android.core.ArchiveView
 import com.peazip.android.core.CompressionLevel
@@ -100,6 +103,9 @@ fun PeaZipApp(vm: MainViewModel) {
     }
 
     val archive = vm.archiveView
+    BackHandler(enabled = archive != null) {
+        if (vm.archiveCanGoUp()) vm.archiveUp() else vm.closeArchive()
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -111,8 +117,14 @@ fun PeaZipApp(vm: MainViewModel) {
                 ),
                 navigationIcon = {
                     if (archive != null) {
-                        IconButton(onClick = { vm.closeArchive() }) {
-                            Icon(painterResource(R.drawable.ic_back), "返回", Modifier.size(22.dp))
+                        IconButton(onClick = {
+                            if (vm.archiveCanGoUp()) vm.archiveUp() else vm.closeArchive()
+                        }) {
+                            Icon(
+                                painterResource(R.drawable.ic_back),
+                                if (vm.archiveCanGoUp()) "上一级" else "关闭归档",
+                                Modifier.size(22.dp)
+                            )
                         }
                     } else if (vm.canGoUp) {
                         IconButton(onClick = { vm.goUp() }) {
@@ -180,6 +192,7 @@ fun PeaZipApp(vm: MainViewModel) {
 
     if (vm.showCreateDialog) CreateArchiveDialog(vm)
     vm.extractTarget?.let { ExtractDialog(vm, it) }
+    if (vm.openAsPrompt != null) OpenAsArchiveDialog(vm)
     if (vm.showNewFolderDialog) NameDialog(
         title = "新建文件夹",
         label = "文件夹名称",
@@ -241,7 +254,7 @@ private fun BrowserContent(vm: MainViewModel) {
                             entry.isDir -> vm.open(entry.file)
                             entry.isArchive && vm.settings.value.openArchiveOnTap -> vm.openArchive(entry.path)
                             entry.isArchive -> vm.notify("已在设置中关闭「点击压缩包直接浏览」")
-                            else -> vm.notify("没有内置查看器：${entry.name}")
+                            else -> vm.promptOpenAs(entry.file)
                         }
                     },
                     onLongClick = { vm.toggleSelect(entry.path) }
@@ -340,14 +353,17 @@ private fun FsRow(
 private fun iconFor(entry: FsEntry): Int = when {
     entry.isDir -> R.drawable.ic_folder
     !entry.isArchive -> R.drawable.ic_file
-    else -> when (entry.name.substringAfterLast('.', "").lowercase()) {
-        "7z" -> R.drawable.ic_type_7z
-        "zip", "zipx", "jar", "apk" -> R.drawable.ic_type_zip
-        "rar" -> R.drawable.ic_type_rar
-        "tar", "gz", "tgz", "bz2", "tbz", "xz", "txz", "zst", "lz4", "lzma", "z",
-        "cab", "iso", "arj", "lzh", "cpio", "rpm", "deb", "lz4", "tlz4", "br", "tbr" -> R.drawable.ic_type_other
-        else -> R.drawable.ic_archive
-    }
+    else -> archiveIconFor(entry.name)
+}
+
+private fun archiveIconFor(name: String): Int = when (name.substringAfterLast('.', "").lowercase()) {
+    "7z" -> R.drawable.ic_type_7z
+    "zip", "zipx", "jar", "apk", "apks", "xapk", "aab", "war", "ear", "ipa", "vsix",
+    "docx", "docm", "xlsx", "xlsm", "pptx", "pptm", "odt", "ods", "odp", "epub", "kmz" -> R.drawable.ic_type_zip
+    "rar" -> R.drawable.ic_type_rar
+    "tar", "gz", "tgz", "bz2", "tbz", "xz", "txz", "zst", "lz4", "lzma", "z",
+    "cab", "iso", "arj", "lzh", "cpio", "rpm", "deb", "lz4", "tlz4", "br", "tbr" -> R.drawable.ic_type_other
+    else -> R.drawable.ic_archive
 }
 
 // ------------------------------------------------------------------ 选择栏
@@ -446,9 +462,17 @@ private fun ArchiveContent(vm: MainViewModel, view: ArchiveView) {
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                LazyColumn(Modifier.fillMaxSize()) {
-                    items(listing.entries, key = { it.path + it.isDir }) { e ->
-                        ArchiveRow(e)
+                ArchiveBreadcrumb(vm, File(view.path).name)
+                if (vm.archiveNodes.isEmpty()) {
+                    EmptyState(
+                        text = if (vm.archiveInner.isEmpty()) "这个归档里没有条目" else "这个文件夹是空的",
+                        hint = null
+                    )
+                } else {
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        items(vm.archiveNodes, key = { it.path }) { node ->
+                            ArchiveNodeRow(vm, node)
+                        }
                     }
                 }
             }
@@ -457,15 +481,23 @@ private fun ArchiveContent(vm: MainViewModel, view: ArchiveView) {
 }
 
 @Composable
-private fun ArchiveRow(entry: ArchiveEntry) {
+private fun ArchiveNodeRow(vm: MainViewModel, node: ArchiveNode) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .clickable {
+                when {
+                    node.isDir -> vm.archiveEnter(node.name)
+                    else -> vm.notify("${node.name}  （${humanSize(node.size)}）")
+                }
+            }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            painter = painterResource(if (entry.isDir) R.drawable.ic_folder else R.drawable.ic_file),
+            painter = painterResource(
+                if (node.isDir) R.drawable.ic_folder else archiveIconFor(node.name)
+            ),
             contentDescription = null,
             modifier = Modifier.size(20.dp),
             tint = Color.Unspecified
@@ -473,24 +505,65 @@ private fun ArchiveRow(entry: ArchiveEntry) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                entry.path,
+                node.name,
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             val meta = buildString {
-                if (!entry.isDir) append(humanSize(entry.size))
-                if (entry.packedSize > 0) append("  ·  压缩后 ${humanSize(entry.packedSize)}")
-                if (entry.crc.isNotEmpty()) append("  ·  CRC ${entry.crc}")
+                if (node.isDir) {
+                    append("${node.fileCount} 个文件")
+                    if (node.size > 0) append("  ·  ${humanSize(node.size)}")
+                } else {
+                    append(humanSize(node.size))
+                    if (node.packedSize > 0) append("  ·  压缩后 ${humanSize(node.packedSize)}")
+                    if (node.crc.isNotEmpty()) append("  ·  CRC ${node.crc}")
+                }
             }
             Text(meta, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        if (entry.encrypted) {
+        if (node.encrypted) {
             Icon(
                 painterResource(R.drawable.ic_lock),
                 "加密",
                 Modifier.size(14.dp),
                 tint = MaterialTheme.colorScheme.primary
+            )
+        }
+        if (node.isDir) {
+            Text("›", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** 归档内路径：归档名 › 目录 › 子目录，全部可点击跳转 */
+@Composable
+private fun ArchiveBreadcrumb(vm: MainViewModel, archiveName: String) {
+    val inner = vm.archiveInner
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            archiveName,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.clickable { vm.archiveJumpTo("") }
+        )
+        var prefix = ""
+        for (seg in inner.trimEnd('/').split('/').filter { it.isNotEmpty() }) {
+            prefix = "$prefix$seg/"
+            val target = prefix
+            Text("  ›  ", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                seg,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { vm.archiveJumpTo(target) }
             )
         }
     }
@@ -892,6 +965,33 @@ private fun TaskSheet(vm: MainViewModel) {
 }
 
 // ------------------------------------------------------------------ 关于/许可
+
+@Composable
+private fun OpenAsArchiveDialog(vm: MainViewModel) {
+    val target = vm.openAsPrompt ?: return
+    AlertDialog(
+        onDismissRequest = { vm.dismissOpenAs() },
+        title = { Text("以压缩包方式打开？") },
+        text = {
+            Column {
+                Text(target.name, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "将以 ZIP 容器解析这个文件。APK、JAR、AAB、DOCX 等本质上都是 ZIP，" +
+                        "改过后缀的压缩包也可以这样打开。",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.confirmOpenAs() }) { Text("打开") }
+        },
+        dismissButton = {
+            TextButton(onClick = { vm.dismissOpenAs() }) { Text("取消") }
+        }
+    )
+}
 
 @Composable
 private fun AboutDialog(vm: MainViewModel, onDismiss: () -> Unit) {

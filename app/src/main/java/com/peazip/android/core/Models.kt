@@ -27,6 +27,20 @@ data class ArchiveEntry(
     val method: String
 )
 
+/** 归档内某一层的节点：文件或聚合后的目录（目录大小=子树解压后总和） */
+data class ArchiveNode(
+    val path: String,
+    val name: String,
+    val isDir: Boolean,
+    val size: Long,
+    val packedSize: Long,
+    val fileCount: Int,
+    val modified: String,
+    val crc: String,
+    val encrypted: Boolean,
+    val method: String
+)
+
 data class ArchiveListing(
     val archivePath: String,
     val type: String,
@@ -63,14 +77,20 @@ object ArchiveFormats {
     private val known = setOf(
         "7z", "zip", "zipx", "rar", "tar", "gz", "tgz", "bz2", "tbz", "tbz2",
         "xz", "txz", "lzma", "z", "zst", "tzst", "lz4", "tlz4", "lz", "lz5",
-        "cab", "iso", "arj", "lzh", "cpio", "rpm", "deb", "001", "br", "tbr"
+        "cab", "iso", "arj", "lzh", "cpio", "rpm", "deb", "001", "br", "tbr",
+        // ZIP 容器的其他常见后缀：APK 就是标准 ZIP，只是后缀不同
+        "apk", "apks", "xapk", "aab", "jar", "war", "ear", "ipa", "vsix",
+        // 办公文档 / 电子书同样是 ZIP 容器，7-Zip 可直接浏览
+        "docx", "docm", "xlsx", "xlsm", "pptx", "pptm", "odt", "ods", "odp", "epub", "kmz"
     )
 
     fun isArchiveName(name: String): Boolean {
         val lower = name.lowercase()
         val ext = lower.substringAfterLast('.', "")
         if (ext in known) return true
-        return lower.endsWith(".tar.gz") || lower.endsWith(".tar.bz2") || lower.endsWith(".tar.xz")
+        return lower.endsWith(".tar.gz") || lower.endsWith(".tar.bz2") ||
+            lower.endsWith(".tar.xz") || lower.endsWith(".tar.zst") ||
+            lower.endsWith(".tar.lz4") || lower.endsWith(".tar.br")
     }
 
     fun guessFormat(name: String): ArchiveFormat? {

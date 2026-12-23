@@ -12,6 +12,7 @@ import com.peazip.android.core.ArchiveEntry
 import com.peazip.android.core.ArchiveFormats
 import com.peazip.android.core.ArchiveFormat
 import com.peazip.android.core.ArchiveListing
+import com.peazip.android.core.ArchiveNode
 import com.peazip.android.core.ArchiveView
 import com.peazip.android.core.CompressionLevel
 import com.peazip.android.core.BrotliCodec
@@ -88,6 +89,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     var backendVersion by mutableStateOf<String?>(null)
+        private set
+
+    /** 归档内的当前目录（"" 表示根，其余形如 "res/drawable/"） */
+    var archiveInner by mutableStateOf("")
+        private set
+
+    /** 当前层级的节点（文件夹聚合 + 文件） */
+    var archiveNodes by mutableStateOf<List<ArchiveNode>>(emptyList())
+        private set
+
+    /** 「以压缩包方式打开」的确认目标（用于后缀不认识、但确实是压缩包的文件） */
+    var openAsPrompt by mutableStateOf<File?>(null)
         private set
 
     /** 用 Kotlin 解码器（LZ4 / Brotli）打开的归档，解压时需要走另一条路 */
@@ -512,6 +525,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- 归档内容
 
+    fun promptOpenAs(file: File) {
+        openAsPrompt = file
+    }
+
+    fun confirmOpenAs() {
+        val f = openAsPrompt ?: return
+        openAsPrompt = null
+        openArchive(f.absolutePath)
+    }
+
+    fun dismissOpenAs() {
+        openAsPrompt = null
+    }
+
     fun openArchive(path: String, password: String = "") {
         val codec = ExtraCodec.of(File(path).name)
         if (codec != null) {
@@ -520,6 +547,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val effective = password.ifEmpty { passwordCache[path] ?: "" }
         if (effective.isNotEmpty()) passwordCache[path] = effective
+        archiveInner = ""
         archiveView = ArchiveView(path = path, loading = true)
         viewModelScope.launch {
             val res = engine.capture(listOf("l", "-slt", path), effective)
@@ -539,11 +567,94 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ListingParser.parse(res.output, path)
             }
             archiveView = ArchiveView(path = path, listing = listing, loading = false)
+            archiveInner = ""
+            rebuildArchiveNodes()
         }
     }
 
+    // ------------------------------------------------- 归档内目录层级
+
+    /** 把扁平的 `-slt` 条目按当前层级折叠：只显示直接子项，子目录做聚合 */
+    fun rebuildArchiveNodes() {
+        val listing = archiveView?.listing ?: run {
+            archiveNodes = emptyList()
+            return
+        }
+        val prefix = archiveInner
+        data class Agg(var name: String, var size: Long = 0L, var packed: Long = 0L, var files: Int = 0, var encrypted: Boolean = false)
+        val dirs = LinkedHashMap<String, Agg>()
+        val files = ArrayList<ArchiveNode>()
+
+        for (e in listing.entries) {
+            if (e.path.length < prefix.length || !e.path.startsWith(prefix)) continue
+            val rest = e.path.substring(prefix.length)
+            if (rest.isEmpty()) continue
+            val slash = rest.indexOf('/')
+            if (slash >= 0) {
+                val name = rest.substring(0, slash)
+                if (name.isEmpty()) continue
+                val key = prefix + name + "/"
+                val agg = dirs.getOrPut(key) { Agg(name) }
+                if (!e.isDir) {
+                    agg.size += e.size
+                    agg.packed += e.packedSize
+                    agg.files += 1
+                    agg.encrypted = agg.encrypted || e.encrypted
+                }
+            } else {
+                if (e.isDir) {
+                    // 空目录：只有一条 "dir/" 记录
+                    val key = prefix + e.path.removePrefix(prefix).trimEnd('/') + "/"
+                    dirs.getOrPut(key) { Agg(rest.trimEnd('/')) }
+                } else {
+                    files.add(
+                        ArchiveNode(
+                            path = e.path, name = rest, isDir = false,
+                            size = e.size, packedSize = e.packedSize, fileCount = 0,
+                            modified = e.modified, crc = e.crc,
+                            encrypted = e.encrypted, method = e.method
+                        )
+                    )
+                }
+            }
+        }
+
+        val dirNodes = dirs.map { (key, agg) ->
+            ArchiveNode(
+                path = key, name = agg.name, isDir = true,
+                size = agg.size, packedSize = agg.packed, fileCount = agg.files,
+                modified = "", crc = "", encrypted = agg.encrypted, method = ""
+            )
+        }.sortedBy { it.name.lowercase() }
+
+        val fileNodes = files.sortedBy { it.name.lowercase() }
+        archiveNodes = dirNodes + fileNodes
+    }
+
+    fun archiveEnter(name: String) {
+        archiveInner = archiveInner + name.trimEnd('/') + "/"
+        rebuildArchiveNodes()
+    }
+
+    fun archiveJumpTo(prefix: String) {
+        archiveInner = if (prefix.isEmpty() || prefix.endsWith("/")) prefix else "$prefix/"
+        rebuildArchiveNodes()
+    }
+
+    fun archiveUp() {
+        if (archiveInner.isEmpty()) return
+        val trimmed = archiveInner.trimEnd('/')
+        val parent = trimmed.substringBeforeLast('/', "")
+        archiveInner = if (parent.isEmpty()) "" else "$parent/"
+        rebuildArchiveNodes()
+    }
+
+    fun archiveCanGoUp(): Boolean = archiveInner.isNotEmpty()
+
     fun closeArchive() {
         archiveView = null
+        archiveInner = ""
+        archiveNodes = emptyList()
         extraOpen?.decoded?.delete()
         extraOpen = null
     }

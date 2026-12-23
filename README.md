@@ -7,7 +7,7 @@ Android 静态可执行文件，随 APK 一起打包。图标与视觉素材取�
 > 本项目是社区独立完成的**非官方移植版**，与 PeaZip s.r.l.、7-Zip 上游无隶属关系。
 > 许可证为 LGPL-3.0，第三方声明见 [NOTICE](NOTICE)，编译方法见 [docs/BUILD.md](docs/BUILD.md)。
 
-- 当前版本：**1.7.0**（versionCode 8，minSdk 26 / targetSdk 35，arm64-v8a、armeabi-v7a、x86_64）
+- 当前版本：**1.8.0**（versionCode 9，minSdk 26 / targetSdk 35，arm64-v8a、armeabi-v7a、x86_64）
 - 引擎：7-Zip 26.01 `7zz`（静态 PIE，含 RAR/RAR5 解码器）+ google/brotli 1.1.0 JNI + lz4-java 1.8.0
 
 ## 功能
@@ -19,7 +19,8 @@ Android 静态可执行文件，随 APK 一起打包。图标与视觉素材取�
 | LZ4 | 由 App 自身实现（lz4-java，frame 格式）；单文件 → `.lz4`，多选 → `.tar.lz4`；打开 `.tar.lz4` 自动解码后交给引擎 |
 | Brotli | 由 App 自身的 JNI 库实现（google/brotli 1.1.0）；单文件 → `.br`，多选 → `.tar.br`；`.tar.br` 同理可浏览/解压 |
 | APK 等 ZIP 容器 | `.apk` / `.apks` / `.xapk` / `.aab` / `.jar` / `.war` / `.ear` / `.ipa` / `.vsix` 以及 `.docx` `.xlsx` `.pptx` `.odt` `.epub` `.kmz` 均按 ZIP 容器浏览与解压（APK 本质就是 ZIP）；后缀被改过的容器可通过「以压缩包方式打开」强制解析 |
-| 归档浏览 | `7zz l -slt` 解析：条目列表、原始/压缩后大小、CRC、加密标记、压缩方法 |
+| 归档浏览 | 按目录层级浏览：根目录只显示直接子项，文件夹显示「N 个文件 · 解压后大小」，可逐级进入、面包屑跳转、返回键逐级退回 |
+| 归档条目信息 | `7zz l -slt` 解析：原始/压缩后大小、CRC、加密标记、压缩方法 |
 | 完整性测试 | `7zz t` |
 | 批量任务 | 实时进度（解析 `-bsp1` 百分比）、可滚动日志、可取消 |
 | 文件管理 | 多级目录浏览、面包屑、排序、多选、新建文件夹、批量删除 |
@@ -99,6 +100,8 @@ peazip-android-port/
   的 16 KB 页设备加载失败。
 - **LZ4 frame 的一个坑**：写 frame 必须显式声明 `FLG.Bits.BLOCK_INDEPENDENCE`，
   否则解码端报 `Dependent block stream is unsupported`。
+- **归档层级**：`-slt` 给的是扁平全路径，界面按当前前缀折叠出「直接子项」，
+  子目录做大小/文件数聚合；因此 `res/` 这类大目录不会一次刷出上千个文件。
 - **`-slt` 的块分隔**：`-slt` 的条目之间**只靠空行分隔**，而引擎把进度日志的空行丢掉了，
   早期版本因此把所有条目合并成一条（列表里只看得到一个文件）。现在解析器用「重复出现
   `Path =`」作为条目边界，不再依赖空行；捕获模式也会补回空行。
