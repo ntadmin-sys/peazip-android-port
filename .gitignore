@@ -1,0 +1,38 @@
+# ---- Android / Gradle ----
+build/
+.gradle/
+local.properties
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+captures/
+.externalNativeBuild/
+
+# ---- 签名材料（绝不入库）----
+signing.properties
+*.jks
+*.keystore
+keystore.properties
+
+# ---- 原生源码与中间产物（由 scripts/fetch-*.sh 获取）----
+native/7zip26/
+native/brotli/
+native/out/
+native/work/
+native/7zip/
+native/p7zip/
+native/out26/
+native/out-brotli/
+native/out-lz4/
+
+# ---- 构建出来的 native 库（由 native/build-all.sh 生成）----
+app/src/main/jniLibs/**/*.so
+
+# ---- 杂项 ----
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+*.log

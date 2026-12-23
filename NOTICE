@@ -1,0 +1,101 @@
+# NOTICE / 第三方组件与版权声明
+
+本仓库是 **PeaZip for Android 的非官方社区移植版**（以下称“本移植版”）。
+本移植版由社区开发者独立完成，与 PeaZip s.r.l.、Igor Pavlov（7-Zip）、Google LLC 及
+其他上游权利人**没有隶属、赞助或背书关系**，也未获得其官方认证。
+
+本移植版包含以下部分，其版权、许可证与来源分别如下。项目的整体许可证为
+**GNU LGPL v3.0 或更新版本**（见 `LICENSE`），各第三方组件的许可证以其自身条款为准。
+
+---
+
+## 1. 组件清单
+
+| 组件 | 版本 | 用途 | 许可证 | 许可证原文 |
+| --- | --- | --- | --- | --- |
+| PeaZip（图标与视觉素材、产品名） | 主题资源 | 应用内图标、文件类型图标、启动图标 | LGPL-3.0 | `docs/licenses/PeaZip-icons-LGPL-3.0.txt` |
+| 7-Zip / 7zz（命令行压缩引擎） | 26.01 | 压缩包读写后端，静态链接为 `lib7zs.so` | LGPL-2.1+ 与 7-Zip 许可证（含 unRAR 限制） | `docs/licenses/7-Zip-License.txt`、`docs/licenses/unRAR-License.txt`、`docs/licenses/LGPL-3.0.txt` |
+| google/brotli | 1.1.0 | Brotli 编解码（`libbrotlijni.so`） | MIT | `docs/licenses/brotli-MIT.txt` |
+| lz4-java | 1.8.0 | LZ4 帧格式编解码（纯 Java，`app/libs/lz4-java-1.8.0.jar`） | Apache-2.0 | `docs/licenses/lz4-java-Apache-2.0.txt` |
+| AndroidX / Jetpack Compose / Kotlin 运行时 | 见 `app/build.gradle.kts` | 界面与运行时 | Apache-2.0 | 由 Gradle 依赖引入 |
+
+## 2. 版权人
+
+- **PeaZip**：Copyright (C) 2006-2026 Giorgio Tani。PeaZip 是 Giorgio Tani 的项目，
+  上游为 <https://github.com/peazip/PeaZip>。图标与主题素材取自上游发布包，
+  在 LGPL-3.0 下复用；产品名 “PeaZip” 与豌豆标识为上游项目的名称与标识。
+- **7-Zip**：Copyright (C) 1999-2026 Igor Pavlov。<https://www.7-zip.org/>
+- **unRAR 解码器**：原始 unRAR 代码版权归 Alexander Roshal 所有，经 7-Zip 以
+  “LGPL + unRAR 限制”再分发。
+- **google/brotli**：Copyright (c) 2009, 2013, 2016 Google Inc.
+- **lz4-java**：Copyright (c) 2014-2020 lz4-java contributors（Apache-2.0）。
+- **本项目新增代码**（Kotlin 前端、JNI 层、构建脚本、TLS 对齐补丁）：
+  Copyright (C) 2026 peazip-android-port contributors，以 LGPL-3.0 发布。
+
+## 3. 7-Zip 源码中的逐文件许可证例外
+
+7-Zip 源码并非全部为同一许可证。本移植版静态链接的 7-Zip 源码中，以下文件适用不同条款
+（引自 `native/7zip26/DOC/License.txt`，逐字对应上游声明）：
+
+| 文件 | 许可证 |
+| --- | --- |
+| `CPP/7zip/Compress/Rar*`（RAR/RAR5 解码器） | GNU LGPL **+ unRAR 限制** |
+| `CPP/7zip/Compress/LzfseDecoder.cpp` | BSD 3-Clause（衍生自 Apple LZFSE，Copyright (c) 2015-2016 Apple Inc.） |
+| `C/ZstdDec.c` | BSD 3-Clause（参考 Facebook zstd 解码器，Copyright (c) Facebook, Inc.） |
+| `C/Xxh64.c` | BSD 2-Clause（衍生自 Yann Collet 的 XXH64，Copyright (c) 2012-2021 Yann Collet） |
+| 源文件内自述为 public domain 的文件 | Public Domain |
+| 其余文件 | GNU LGPL 2.1 或更新版本 |
+
+### 3.1 unRAR 限制（重要）
+
+RAR 解压引擎由 unRAR 源码发展而来。**本移植版中的 RAR 相关代码只能用于解压，
+不得用于重新实现 RAR 压缩算法**。任何再分发（无论修改与否、独立或作为其他软件的一部分）
+必须在文档与源码注释中明确声明：该代码不得用于开发与 RAR（WinRAR）兼容的压缩器。
+本移植版**不提供 RAR 创建功能**，即遵循此限制。
+
+### 3.2 BSD 条款的二进制再分发义务
+
+本移植版以二进制形式分发 `lib7zs.so`，其中包含上述 BSD 3-Clause / BSD 2-Clause 代码。
+相应版权声明、条件与免责声明已在本文件与 `docs/licenses/7-Zip-License.txt` 中完整复现，
+满足 BSD 条款第 2 项对二进制再分发的要求。
+
+## 4. LGPL 与静态链接（LGPL-3.0 第 4、6 条）
+
+- 7-Zip 引擎以**静态链接**方式编入 `lib7zs.so`（Android 上不允许在可写目录执行 ELF，
+  也无法在 `nativeLibraryDir` 里替换动态库，故无法采用动态链接）。
+- 为满足 LGPL 关于“可修改并重新链接”的要求，本仓库**不把上游源码入库**，而是提供
+  可复现的获取与构建脚本：
+  - `scripts/fetch-7zip.sh`：按固定 tag `26.01`（commit `8c63d71ff886bda90c86db28466287f977374237`）
+    拉取上游源码，并打上本项目唯一的源码改动（`native/patch/PeaZipTlsAlign.c` +
+    一行链接规则）；
+  - `scripts/fetch-brotli.sh`：按固定 tag `v1.1.0` 拉取 brotli；
+  - `native/build-all.sh`：一键交叉编译全部 ABI。
+  任何人可据此重新编译出功能等价、可替换的 `lib7zs.so`，这构成 LGPL 意义上的
+  “可用修改后的库版本重新链接”的完整手段。
+- 本项目自身代码（Kotlin 前端、JNI 层、脚本）同样以 LGPL-3.0 发布，源码即本仓库。
+
+## 5. 图标与素材来源
+
+`app/src/main/res/drawable-*/ic_*.png` 与 `mipmap-*/ic_launcher*.png` 全部来自
+**PeaZip 官方源码/发布包**内的主题资源（`res/share/themes/main.theme.7z` 的 16px 操作图标、
+96px 文件类型图标，以及 `res/share/icons/peazip*.png` 256px 格式图标与官方 logo），
+由 `tools/gen-peazip-icons.sh` 按 Android 多密度规格放大生成，未从其他工程借用，
+也未自行绘制替代。若上游素材的许可证与本声明不一致，以上游为准。
+
+## 6. 商标声明
+
+“PeaZip” 是 Giorgio Tani / PeaZip s.r.l. 的名称与标识；“7-Zip” 是 Igor Pavlov 的商标；
+“RAR”、“WinRAR” 是 Alexander Roshal / win.rar GmbH 的商标；“Android”、“Google Play”
+是 Google LLC 的商标。本移植版仅在**描述性、指明来源**的意义上使用这些名称，
+不主张任何商标权利，也不代表权利人认可本项目。
+
+## 7. 免责声明
+
+本移植版按“现状”提供，不附带任何明示或暗示的担保，包括但不限于对适销性、特定用途
+适用性和非侵权性的担保。压缩/解压涉及数据写入，**请在操作重要数据前自行备份**。
+因使用本软件造成的任何数据丢失或损害，作者不承担责任。
+
+## 8. 如何报告问题
+
+本移植版的问题请提交到本仓库的 Issue，不要提交给 PeaZip 或 7-Zip 上游项目——
+上游无法处理本移植版特有的问题。

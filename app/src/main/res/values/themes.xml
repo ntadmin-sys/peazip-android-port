@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.PeaZip" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFF7FBF3</item>
+        <item name="android:statusBarColor">#FFC8E6C9</item>
+        <item name="android:navigationBarColor">#FFF7FBF3</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
