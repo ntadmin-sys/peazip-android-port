@@ -1,5 +1,12 @@
 package com.peazip.android.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings as AndroidSettings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,9 +42,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -49,9 +58,15 @@ import com.peazip.android.core.ArchiveFormat
 import com.peazip.android.core.CompressionLevel
 import com.peazip.android.data.ExtractLocation
 import com.peazip.android.data.OverwriteMode
+import com.peazip.android.data.SafGrants
+import com.peazip.android.data.StorageAccess
 import com.peazip.android.data.Settings
 import com.peazip.android.data.ThemeMode
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.peazip.android.vm.MainViewModel
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -199,6 +214,8 @@ fun SettingsScreen(vm: MainViewModel) {
                 TextButton(onClick = { vm.resetSettings() }) { Text("恢复默认设置") }
             }
 
+            StorageSection(vm)
+
             Section("关于与许可", R.drawable.ic_test) {
                 Text("PeaZip for Android 1.4.0", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(4.dp))
@@ -308,3 +325,192 @@ val Settings.isDark: Boolean?
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
+
+/** 存储访问权限配置：所有文件访问 / 旧版读写 / SAF 受保护目录 */
+@Composable
+private fun StorageSection(vm: MainViewModel) {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(vm.storageGranted()) }
+    var safRoots by remember { mutableStateOf(vm.safRoots.toList()) }
+    var volumeHint by remember { mutableStateOf("") }
+
+    val legacyLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { granted = vm.storageGranted() }
+
+    val treeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            vm.addSafGrant(uri)
+            safRoots = vm.safRoots.toList()
+        }
+    }
+
+    // 整卡授权：带 EXTRA_INITIAL_URI 直接定位到卡根
+    val volumeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) {
+            vm.addSafGrant(uri)
+            safRoots = vm.safRoots.toList()
+        }
+    }
+
+    // 从系统设置页回到应用时刷新状态
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) {
+                granted = vm.storageGranted()
+                vm.refreshSafGrants()
+                safRoots = vm.safRoots.toList()
+                volumeHint = StorageAccess.removableVolumes(context)
+                    .joinToString("、") { it.name }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    Section("存储与权限", R.drawable.ic_lock) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (granted) "● 已获得文件访问权限" else "● 尚未获得文件访问权限",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (granted) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.error
+            )
+            Spacer(Modifier.weight(1f))
+            Text(StorageAccess.apiSummary(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            StorageAccess.requirementText(),
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val intent = Intent(
+                        AndroidSettings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + context.packageName)
+                    )
+                    runCatching { context.startActivity(intent) }.onFailure {
+                        context.startActivity(
+                            Intent(AndroidSettings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                        )
+                    }
+                } else {
+                    legacyLauncher.launch(StorageAccess.legacyPermissions)
+                }
+            }) { Text(if (granted) "重新检查/再次授权" else "授予权限") }
+
+            if (granted && vm.sandboxOnly) {
+                OutlinedButton(onClick = { vm.usePrimaryStorage() }) { Text("切换到主存储") }
+            }
+            if (!granted) {
+                OutlinedButton(onClick = { vm.useSandboxOnly() }) { Text("只用应用目录") }
+            }
+        }
+
+        HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+
+        Text("受保护目录（SAF）", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Android 11+ 的 Android/data、Android/obb 以及部分外置卡目录，" +
+                "即便有「所有文件访问」也读不到，需要在这里单独授权一次（整卡或整目录，授权后长期有效）。" +
+                "受保护目录目前支持浏览；解压请先用系统文件管理器复制到可访问的目录。",
+            fontSize = 10.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (safRoots.isEmpty()) {
+            Text(
+                "还没有授权任何目录",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 6.dp)
+            )
+        } else {
+            safRoots.forEach { root ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { vm.openSaf(root) }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_folder), null,
+                        Modifier.size(18.dp), tint = Color.Unspecified
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(root.label, fontSize = 12.sp, maxLines = 1)
+                        Text(
+                            (if (root.isWholeCard) "整卷授权 · " else "目录授权 · ") + root.docId,
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                    TextButton(onClick = { vm.openSaf(root) }) { Text("浏览", fontSize = 11.sp) }
+                    TextButton(onClick = {
+                        vm.removeSafGrant(root)
+                        safRoots = vm.safRoots.toList()
+                    }) { Text("撤销", fontSize = 11.sp) }
+                }
+            }
+        }
+        val volumes = remember { StorageAccess.removableVolumes(context) }
+        volumes.forEach { vol ->
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_folder), null,
+                    Modifier.size(16.dp), tint = Color.Unspecified
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("存储卡 ${vol.name}", fontSize = 11.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    val intent = SafGrants.wholeCardIntent(vol.name)
+                    if (intent != null) volumeLauncher.launch(intent)
+                }) { Text("整卡授权", fontSize = 11.sp) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { treeLauncher.launch(null) }) { Text("添加目录") }
+            if (safRoots.isNotEmpty()) {
+                OutlinedButton(onClick = {
+                    vm.clearSafGrants()
+                    safRoots = vm.safRoots.toList()
+                }) { Text("撤销全部") }
+            }
+        }
+        if (volumeHint.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "检测到可移除存储：$volumeHint（整卡授权时会定位到该卡根目录）",
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (granted == false && vm.sandboxOnly) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "当前只浏览应用专属目录：${File(vm.storageRoot.absolutePath).absolutePath}",
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}

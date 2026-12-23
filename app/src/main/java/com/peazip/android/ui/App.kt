@@ -89,6 +89,10 @@ import java.io.File
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PeaZipApp(vm: MainViewModel) {
+    if (vm.safRoot != null) {
+        SafScreen(vm)
+        return
+    }
     if (vm.screen == Screen.SETTINGS) {
         SettingsScreen(vm)
         return
@@ -1033,4 +1037,97 @@ private fun AboutDialog(vm: MainViewModel, onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("好") } }
     )
+}
+
+// ------------------------------------------------------------------ SAF 受保护目录
+
+/** 受保护目录只读浏览：数据来自 DocumentsContract，与引擎的物理路径互不影响 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SafScreen(vm: MainViewModel) {
+    val root = vm.safRoot ?: return
+    BackHandler(enabled = true) {
+        if (vm.safCanGoUp()) vm.safUp() else vm.closeSaf()
+    }
+    val fmt = remember { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                navigationIcon = {
+                    IconButton(onClick = { if (vm.safCanGoUp()) vm.safUp() else vm.closeSaf() }) {
+                        Icon(painterResource(R.drawable.ic_back), "返回", Modifier.size(22.dp))
+                    }
+                },
+                title = {
+                    Column {
+                        Text(
+                            text = root.label,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 17.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "SAF 受保护目录 · 只读浏览 · ${vm.safDocId ?: root.docId}",
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            when {
+                vm.safLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                vm.safError != null -> EmptyState("无法读取该目录", vm.safError)
+                vm.safEntries.isEmpty() -> EmptyState("这个目录是空的", "受保护目录只读，解压请先复制到可访问目录")
+                else -> LazyColumn(Modifier.fillMaxSize()) {
+                    items(vm.safEntries, key = { it.docId }) { e ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (e.isDir) vm.safEnter(e) else vm.notify("${e.name}  （${humanSize(e.size)}）")
+                                }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painterResource(if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file),
+                                null, Modifier.size(20.dp), tint = Color.Unspecified
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(e.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    buildString {
+                                        if (!e.isDir) append(humanSize(e.size))
+                                        if (e.modified > 0) {
+                                            if (isNotEmpty()) append("  ·  ")
+                                            append(fmt.format(java.util.Date(e.modified)))
+                                        }
+                                    },
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                            if (e.isDir) {
+                                Text("›", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
             val dark = if (mode == ThemeMode.SYSTEM) isSystemInDarkTheme() else mode == ThemeMode.DARK
             PeaZipTheme(dark = dark) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    StorageGate {
+                    StorageGate(viewModel) {
                         PeaZipApp(viewModel)
                     }
                 }
@@ -115,9 +115,15 @@ private fun hasStorageAccess(context: Context): Boolean =
     }
 
 @Composable
-private fun StorageGate(content: @Composable () -> Unit) {
+private fun StorageGate(vm: MainViewModel, content: @Composable () -> Unit) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(hasStorageAccess(context)) }
+    var skipped by remember { mutableStateOf(false) }
+
+    // 从设置页拿到权限后，自动从沙盒切回主存储
+    androidx.compose.runtime.LaunchedEffect(granted) {
+        if (granted && vm.sandboxOnly) vm.usePrimaryStorage()
+    }
 
     val legacyLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -132,7 +138,7 @@ private fun StorageGate(content: @Composable () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (granted) {
+    if (granted || skipped) {
         content()
         return
     }
@@ -183,9 +189,18 @@ private fun StorageGate(content: @Composable () -> Unit) {
             modifier = Modifier.fillMaxWidth()
         ) { Text("授予权限") }
         Spacer(Modifier.height(10.dp))
+        androidx.compose.material3.OutlinedButton(
+            onClick = {
+                vm.useSandboxOnly()
+                skipped = true
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("先不授权，只用应用专属目录") }
+        Spacer(Modifier.height(8.dp))
         Text(
-            "也可以先用应用专属目录试用（功能受限）",
+            "应用专属目录里的文件在卸载后会被删除；随时可在「设置 → 存储与权限」补充授权。",
             fontSize = 11.sp,
+            textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

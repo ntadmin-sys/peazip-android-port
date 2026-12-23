@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.net.Uri
+import androidx.compose.runtime.mutableStateListOf
 import com.peazip.android.core.ArchiveEngine
 import com.peazip.android.core.ArchiveEntry
 import com.peazip.android.core.ArchiveFormats
@@ -26,7 +28,11 @@ import com.peazip.android.core.TaskState
 import com.peazip.android.core.humanSize
 import com.peazip.android.data.ExtractLocation
 import com.peazip.android.data.OverwriteMode
+import com.peazip.android.data.SafEntry
+import com.peazip.android.data.SafGrants
+import com.peazip.android.data.SafRoot
 import com.peazip.android.data.SettingsRepository
+import com.peazip.android.data.StorageAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,8 +55,126 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var screen by mutableStateOf(Screen.BROWSER)
         private set
 
-    private val storageRoot: File =
-        Environment.getExternalStorageDirectory()?.takeIf { it.exists() } ?: app.filesDir
+    private val primaryRoot: File =
+        StorageAccess.primaryRoot() ?: app.filesDir
+
+    private val sandboxRoot: File = StorageAccess.sandboxDir(app)
+
+    /** 当前浏览根：有权限时是主存储，选「先不授权」时切到应用沙盒 */
+    var storageRoot: File = primaryRoot
+        private set
+
+    var sandboxOnly by mutableStateOf(storageRoot != primaryRoot)
+        private set
+
+    // ------------------------------------------------- 存储权限 / SAF
+
+    val safRoots = mutableStateListOf<SafRoot>()
+
+    var safRoot by mutableStateOf<SafRoot?>(null)
+        private set
+    var safDocId by mutableStateOf<String?>(null)
+        private set
+    var safEntries by mutableStateOf<List<SafEntry>>(emptyList())
+        private set
+    var safLoading by mutableStateOf(false)
+        private set
+    var safError by mutableStateOf<String?>(null)
+        private set
+
+    init {
+        safRoots.addAll(SafGrants.list(app))
+    }
+
+    fun storageGranted(): Boolean = StorageAccess.granted(getApplication())
+
+    fun refreshSafGrants() {
+        safRoots.clear()
+        safRoots.addAll(SafGrants.list(getApplication()))
+    }
+
+    fun addSafGrant(uri: Uri): Boolean {
+        val root = SafGrants.add(getApplication(), uri)
+        if (root == null) {
+            notify("授权没有持久化，请重新选择该目录（部分系统目录只允许临时访问）")
+            return false
+        }
+        refreshSafGrants()
+        notify("已授权目录：${root.label}")
+        return true
+    }
+
+    fun removeSafGrant(root: SafRoot) {
+        SafGrants.remove(getApplication(), root)
+        refreshSafGrants()
+        if (safRoot?.uri == root.uri) closeSaf()
+        notify("已撤销 ${root.label}")
+    }
+
+    fun clearSafGrants() {
+        SafGrants.clear(getApplication())
+        refreshSafGrants()
+        closeSaf()
+        notify("已撤销全部 SAF 授权")
+    }
+
+    fun openSaf(root: SafRoot) {
+        safRoot = root
+        safDocId = null
+        loadSaf()
+    }
+
+    fun closeSaf() {
+        safRoot = null
+        safDocId = null
+        safEntries = emptyList()
+        safError = null
+    }
+
+    private fun loadSaf() {
+        val root = safRoot ?: return
+        safLoading = true
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching { SafGrants.children(getApplication(), root, safDocId) }
+            }
+            res.onSuccess { safEntries = it; safError = null }
+                .onFailure { safError = "无法读取该目录：${it.message}" }
+            safLoading = false
+        }
+    }
+
+    fun safEnter(entry: SafEntry) {
+        safDocId = entry.docId
+        loadSaf()
+    }
+
+    fun safCanGoUp(): Boolean = safDocId != null
+
+    fun safUp() {
+        val root = safRoot ?: return
+        val current = safDocId
+        if (current == null) { closeSaf(); return }
+        safDocId = SafGrants.parentDocId(root, current)
+        loadSaf()
+    }
+
+    /** 用户选择「先不授权」：只在应用专属目录里工作 */
+    fun useSandboxOnly() {
+        sandboxOnly = true
+        storageRoot = sandboxRoot
+        currentDir = sandboxRoot
+        refresh()
+    }
+
+    /** 拿到权限后切回主存储 */
+    fun usePrimaryStorage() {
+        if (!storageGranted()) return
+        sandboxOnly = false
+        storageRoot = primaryRoot
+        currentDir = primaryRoot
+        refresh()
+    }
 
     var currentDir by mutableStateOf(storageRoot)
         private set

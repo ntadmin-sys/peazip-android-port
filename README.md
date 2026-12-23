@@ -7,7 +7,7 @@ Android 静态可执行文件，随 APK 一起打包。图标与视觉素材取�
 > 本项目是社区独立完成的**非官方移植版**，与 PeaZip s.r.l.、7-Zip 上游无隶属关系。
 > 许可证为 LGPL-3.0，第三方声明见 [NOTICE](NOTICE)，编译方法见 [docs/BUILD.md](docs/BUILD.md)。
 
-- 当前版本：**1.8.0**（versionCode 9，minSdk 26 / targetSdk 35，arm64-v8a、armeabi-v7a、x86_64）
+- 当前版本：**1.9.0**（versionCode 10，minSdk 26 / targetSdk 35，arm64-v8a、armeabi-v7a、x86_64）
 - 引擎：7-Zip 26.01 `7zz`（静态 PIE，含 RAR/RAR5 解码器）+ google/brotli 1.1.0 JNI + lz4-java 1.8.0
 
 ## 功能
@@ -24,7 +24,9 @@ Android 静态可执行文件，随 APK 一起打包。图标与视觉素材取�
 | 完整性测试 | `7zz t` |
 | 批量任务 | 实时进度（解析 `-bsp1` 百分比）、可滚动日志、可取消 |
 | 文件管理 | 多级目录浏览、面包屑、排序、多选、新建文件夹、批量删除 |
-| 设置中心 | 压缩默认值 / 解压默认值 / 浏览与界面 / 高级 / 关于，持久化在 `SharedPreferences` |
+| 设置中心 | 压缩默认值 / 解压默认值 / 浏览与界面 / 高级 / **存储与权限** / 关于，持久化在 `SharedPreferences` |
+| 存储权限 | 状态实时回显；「所有文件访问」（Android 11+）与旧版读写权限分流申请；可只使用应用专属目录 |
+| SAF 受保护目录 | 整卡或单目录授权一次即长期有效（`takePersistableUriPermission`），可撤销单条/全部；只读浏览 `Android/data`、`Android/obb`、外置卡目录 |
 | 界面 | 浅色/深色主题（PeaZip 绿配色），中文与英文资源 |
 
 ### 格式能力边界（实测，不夸大）
@@ -44,7 +46,15 @@ Android 静态可执行文件，随 APK 一起打包。图标与视觉素材取�
 ## 安装
 
 从 Releases 下载 `PeaZip-Android-<version>.apk` 直接安装（Android 8.0+）。
-首次启动需要授予「所有文件访问权限」（Android 11+）或存储读写权限（Android 8–10）。
+
+首次启动会要求授权，二选一：
+
+1. **授予「所有文件访问权限」**（Android 11+）/ 存储读写权限（Android 8–10）——可以读写整台设备的存储；
+2. **先不授权**，只在应用专属目录 `filesDir/PeaZip` 里工作（功能受限，卸载会删数据）。
+
+随时可在「设置 → 存储与权限」里重新授权、查看状态。Android 11+ 的 `Android/data`、`Android/obb`
+和外置卡部分目录即使有「所有文件访问」也读不到，需要在同一处做 SAF 授权（整卡或整目录授权一次即可，
+长期有效，可撤销）。
 
 ## 从源码编译
 
