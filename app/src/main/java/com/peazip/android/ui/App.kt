@@ -100,9 +100,15 @@ fun PeaZipApp(vm: MainViewModel) {
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(vm.message) {
-        vm.message?.let {
-            snackbar.showSnackbar(it)
+        vm.message?.let { text ->
+            val result = snackbar.showSnackbar(
+                message = text,
+                actionLabel = if (text.contains("SAF")) "去授权" else null
+            )
             vm.consumeMessage()
+            if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                vm.openSettings()
+            }
         }
     }
 

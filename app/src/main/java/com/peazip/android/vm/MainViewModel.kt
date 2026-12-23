@@ -29,6 +29,7 @@ import com.peazip.android.core.humanSize
 import com.peazip.android.data.ExtractLocation
 import com.peazip.android.data.OverwriteMode
 import com.peazip.android.data.SafEntry
+import com.peazip.android.data.SafPath
 import com.peazip.android.data.SafGrants
 import com.peazip.android.data.SafRoot
 import com.peazip.android.data.SettingsRepository
@@ -1004,6 +1005,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val clean = name.trim()
         if (clean.isEmpty()) return
         val dir = File(currentDir, clean)
+        if (!dir.exists() && currentDir.canWrite() == false) {
+            // 只读卷（典型是 SD 卡）：走 SAF 建目录
+            viewModelScope.launch {
+                val ok = withContext(Dispatchers.IO) { SafPath.mkdir(getApplication(), currentDir, clean) }
+                message = if (ok) "已创建 $clean（通过 SAF 授权）" else "无法创建目录：该位置需要 SAF 授权"
+                refresh()
+            }
+            return
+        }
         if (dir.exists()) {
             message = "已存在同名文件或文件夹"
             return
@@ -1027,17 +1037,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteSelected() {
         val targets = selectedEntries
         if (targets.isEmpty()) return
-        var ok = 0
-        var failed = 0
-        targets.forEach { entry ->
-            val success = runCatching {
-                if (entry.isDir) entry.file.deleteRecursively() else entry.file.delete()
-            }.getOrDefault(false)
-            if (success) ok++ else failed++
-        }
         clearSelection()
-        refresh()
-        message = if (failed == 0) "已删除 $ok 项" else "已删除 $ok 项，$failed 项失败"
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            var ok = 0
+            val failedNames = ArrayList<String>()
+            var usedSaf = false
+            withContext(Dispatchers.IO) {
+                targets.forEach { entry ->
+                    var success = runCatching {
+                        if (entry.isDir) entry.file.deleteRecursively() else entry.file.delete()
+                    }.getOrDefault(false)
+                    if (!success) {
+                        // SD 卡上 File.delete() 常静默失败：改用已授权的 SAF 树删除
+                        if (SafPath.delete(ctx, entry.file)) {
+                            success = true
+                            usedSaf = true
+                        }
+                    }
+                    if (success) ok++ else failedNames.add(entry.name)
+                }
+            }
+            refresh()
+            message = when {
+                failedNames.isEmpty() && !usedSaf -> "已删除 $ok 项"
+                failedNames.isEmpty() -> "已删除 $ok 项（通过 SAF 授权完成）"
+                ok == 0 -> "删除失败：${failedNames.first()}（" +
+                    when {
+                        SafPath.covered(ctx, currentDir) ->
+                            "SAF 授权可用但系统仍拒绝，可能被占用或为只读卷"
+                        StorageAccess.onRemovableVolume(currentDir.absolutePath) ->
+                            "SD 卡需 SAF 授权：${StorageAccess.writeProbe(currentDir)}"
+                        else -> StorageAccess.writeProbe(currentDir)
+                    } + "）"
+                else -> "已删除 $ok 项，$failedNames.size 项失败：${failedNames.first()}"
+            }
+        }
     }
 
     fun entryDate(modified: Long): String =

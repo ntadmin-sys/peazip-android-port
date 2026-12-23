@@ -7,7 +7,7 @@ Android 静态可执行文件，随 APK 一起打包。图标与视觉素材取�
 > 本项目是社区独立完成的**非官方移植版**，与 PeaZip s.r.l.、7-Zip 上游无隶属关系。
 > 许可证为 LGPL-3.0，第三方声明见 [NOTICE](NOTICE)，编译方法见 [docs/BUILD.md](docs/BUILD.md)。
 
-- 当前版本：**1.9.0**（versionCode 10，minSdk 26 / targetSdk 35，arm64-v8a、armeabi-v7a、x86_64）
+- 当前版本：**1.10.0**（versionCode 11，minSdk 26 / targetSdk 35，arm64-v8a、armeabi-v7a、x86_64）
 - 引擎：7-Zip 26.01 `7zz`（静态 PIE，含 RAR/RAR5 解码器）+ google/brotli 1.1.0 JNI + lz4-java 1.8.0
 
 ## 功能
@@ -26,6 +26,7 @@ Android 静态可执行文件，随 APK 一起打包。图标与视觉素材取�
 | 文件管理 | 多级目录浏览、面包屑、排序、多选、新建文件夹、批量删除 |
 | 设置中心 | 压缩默认值 / 解压默认值 / 浏览与界面 / 高级 / **存储与权限** / 关于，持久化在 `SharedPreferences` |
 | 存储权限 | 状态实时回显；「所有文件访问」（Android 11+）与旧版读写权限分流申请；可只使用应用专属目录 |
+| SD 卡删除/建目录 | `File.delete()` 在外置卡上失败时自动映射到已授权的 SAF 树用 `DocumentsContract` 删除（含递归），无需重复授权；失败时给出真实原因（写探测结果） |
 | SAF 受保护目录 | 整卡或单目录授权一次即长期有效（`takePersistableUriPermission`），可撤销单条/全部；只读浏览 `Android/data`、`Android/obb`、外置卡目录 |
 | 界面 | 浅色/深色主题（PeaZip 绿配色），中文与英文资源 |
 

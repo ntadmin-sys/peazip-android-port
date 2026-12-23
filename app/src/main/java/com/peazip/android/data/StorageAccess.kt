@@ -64,6 +64,32 @@ object StorageAccess {
     fun sandboxDir(context: Context): File =
         File(context.filesDir, "PeaZip").apply { mkdirs() }
 
+    /**
+     * 探测目录是否真的可写。Android 上 `File.delete()` 不会给出原因（只返回 false），
+     * 所以失败后补一次真实写入探测，才能给用户说得清的理由。
+     */
+    fun writeProbe(dir: File): String {
+        if (!dir.isDirectory) return "目标不是目录"
+        val probe = File(dir, ".peazip_probe_${System.nanoTime()}")
+        return try {
+            if (probe.createNewFile()) {
+                val deleted = probe.delete()
+                if (deleted) "目录可写" else "能建文件但删不掉（文件系统只读或 SELinux 限制）"
+            } else {
+                "目录不可写（createNewFile 返回 false）"
+            }
+        } catch (e: Exception) {
+            "目录不可写：${e.javaClass.simpleName} ${e.message ?: ""}".trim()
+        }
+    }
+
+    /** 是否位于可移除卷 */
+    fun onRemovableVolume(path: String): Boolean {
+        if (!path.startsWith("/storage/")) return false
+        val vol = path.removePrefix("/storage/").substringBefore('/')
+        return vol.isNotEmpty() && vol != "emulated" && vol != "self"
+    }
+
     /** 当前平台的权限页 Intent 目标（设置里显示用） */
     fun apiSummary(): String =
         if (needsAllFilesPermission()) "Android 11+ · 所有文件访问" else "Android 10- · 存储读写"
