@@ -1009,7 +1009,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // 只读卷（典型是 SD 卡）：走 SAF 建目录
             viewModelScope.launch {
                 val ok = withContext(Dispatchers.IO) { SafPath.mkdir(getApplication(), currentDir, clean) }
-                message = if (ok) "已创建 $clean（通过 SAF 授权）" else "无法创建目录：该位置需要 SAF 授权"
+                message = if (ok) "已创建 $clean" else "无法创建目录：该位置需要 SAF 授权"
                 refresh()
             }
             return
@@ -1042,26 +1042,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val ctx = getApplication<Application>()
             var ok = 0
             val failedNames = ArrayList<String>()
-            var usedSaf = false
             withContext(Dispatchers.IO) {
                 targets.forEach { entry ->
                     var success = runCatching {
                         if (entry.isDir) entry.file.deleteRecursively() else entry.file.delete()
                     }.getOrDefault(false)
-                    if (!success) {
-                        // SD 卡上 File.delete() 常静默失败：改用已授权的 SAF 树删除
-                        if (SafPath.delete(ctx, entry.file)) {
-                            success = true
-                            usedSaf = true
-                        }
-                    }
+                    // SD 卡上 File.delete() 常静默失败：改用已授权的 SAF 树删除
+                    if (!success) success = SafPath.delete(ctx, entry.file)
                     if (success) ok++ else failedNames.add(entry.name)
                 }
             }
             refresh()
             message = when {
-                failedNames.isEmpty() && !usedSaf -> "已删除 $ok 项"
-                failedNames.isEmpty() -> "已删除 $ok 项（通过 SAF 授权完成）"
+                failedNames.isEmpty() -> "已删除 $ok 项"
                 ok == 0 -> "删除失败：${failedNames.first()}（" +
                     when {
                         SafPath.covered(ctx, currentDir) ->
@@ -1070,7 +1063,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             "SD 卡需 SAF 授权：${StorageAccess.writeProbe(currentDir)}"
                         else -> StorageAccess.writeProbe(currentDir)
                     } + "）"
-                else -> "已删除 $ok 项，$failedNames.size 项失败：${failedNames.first()}"
+                else -> "已删除 $ok 项，${failedNames.size} 项失败"
             }
         }
     }

@@ -103,7 +103,7 @@ fun PeaZipApp(vm: MainViewModel) {
         vm.message?.let { text ->
             val result = snackbar.showSnackbar(
                 message = text,
-                actionLabel = if (text.contains("SAF")) "去授权" else null
+                actionLabel = if (text.contains("需 SAF 授权")) "去授权" else null
             )
             vm.consumeMessage()
             if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {

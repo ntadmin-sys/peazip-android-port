@@ -7,7 +7,7 @@ Android 静态可执行文件，随 APK 一起打包。图标与视觉素材取�
 > 本项目是社区独立完成的**非官方移植版**，与 PeaZip s.r.l.、7-Zip 上游无隶属关系。
 > 许可证为 LGPL-3.0，第三方声明见 [NOTICE](NOTICE)，编译方法见 [docs/BUILD.md](docs/BUILD.md)。
 
-- 当前版本：**1.10.0**（versionCode 11，minSdk 26 / targetSdk 35，arm64-v8a、armeabi-v7a、x86_64）
+- 当前版本：**1.10.1**（versionCode 12，minSdk 26 / targetSdk 35，arm64-v8a、armeabi-v7a、x86_64）
 - 引擎：7-Zip 26.01 `7zz`（静态 PIE，含 RAR/RAR5 解码器）+ google/brotli 1.1.0 JNI + lz4-java 1.8.0
 
 ## 功能
